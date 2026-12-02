@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { Header } from "./header";
 import trophy from "../../assets/quiz-trophy.png";
-import { loginRequest, setToken, setUserId, signupRequest } from "../../lib/auth";
+import { loginRequest, rememberRole, setToken, setUserId, signupRequest } from "../../lib/auth";
 
 export function AuthScreen({ mode }) {
   const signup = mode === "signup";
@@ -26,7 +26,8 @@ export function AuthScreen({ mode }) {
       const result = signup ? await signupRequest({ username, email, password }) : await loginRequest({ username, password });
       setToken(result.token);
       setUserId(result.user.id);
-      navigate("/quiz-types");
+      rememberRole(result.user.role);
+      navigate(result.user.role === "admin" ? "/admin" : "/home");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Something went wrong.");
     } finally {
@@ -34,7 +35,7 @@ export function AuthScreen({ mode }) {
     }
   }
   return <><Header auth={mode} /><main className="auth-layout screen-enter">
-    <section className="auth-promo"><div className="promo-content"><div><h1>Create. Share.<br />Quiz!</h1><p>Build your own quizzes and<br />challenge others.</p></div><img className="trophy-image" src={trophy} width={265} height={265} alt="Purple trophy with a star" /></div></section>
+    <section className="auth-promo"><div className="promo-content"><div><h1>Create. Share.<br />Quiz!</h1><p>Build your own quizzes and<br />challenge others.</p></div><img className="trophy-image" src={trophy} width={265} height={265} alt="Blue trophy with a star" /></div></section>
     <section className="auth-form-panel"><form className="auth-form" onSubmit={submit}>
       <h2>{signup ? "Sign Up" : "Welcome Back!"}</h2><p className="auth-subtitle">{signup ? "Join QuizUp today!" : "Log in to your account"}</p>
       <div className="field-wrap"><UserRound className="field-icon" /><input className="quiz-input auth-input" name="username" aria-label={signup ? "Username" : "Username or Email"} placeholder={signup ? "Username" : "Username or Email"} autoComplete="username" required /></div>

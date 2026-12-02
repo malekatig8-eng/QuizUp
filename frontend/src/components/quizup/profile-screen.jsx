@@ -5,9 +5,13 @@ import { Button } from "../ui/button";
 import { Header } from "./header";
 import { apiFetch } from "../../lib/auth";
 import { useResults } from "../../lib/results";
+import { useSearchPage } from "../../lib/search-page";
+import { Pager } from "./pager";
 
 export function ProfileScreen() {
-  const { results, ready, error } = useResults();
+  const [query, setQuery] = useState("");
+  const { search, page, setPage } = useSearchPage(query);
+  const { results, ready, error, pages } = useResults(search, page);
   const [account, setAccount] = useState(null);
   useEffect(() => {
     let cancelled = false;
@@ -24,7 +28,7 @@ export function ProfileScreen() {
     <>
       <Header create />
       <main className="page-main screen-enter">
-        <Button asChild variant="quizOutline" className="back-button"><Link to="/quiz-types"><ArrowLeft />Menu</Link></Button>
+        <Button asChild variant="quizOutline" className="back-button"><Link to="/home"><ArrowLeft />Home</Link></Button>
         <div className="page-heading">
           <h1>Your account</h1>
           <p>Your username and email, then the scores you have saved</p>
@@ -35,10 +39,13 @@ export function ProfileScreen() {
             <div><dt>Email</dt><dd>{account.email}</dd></div>
           </dl>
         )}
+        <form className="search-bar" onSubmit={(event) => event.preventDefault()}>
+          <input className="quiz-input" aria-label="Search saved scores" placeholder="Search a saved quiz by title" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </form>
         {!ready ? null : error ? (
           <p className="quiz-empty">{error}</p>
         ) : results.length === 0 ? (
-          <p className="quiz-empty">No saved scores yet. Finish a quiz and it will show up here.</p>
+          <p className="quiz-empty">{search ? "No saved scores match that search." : "No saved scores yet. Finish a quiz and it will show up here."}</p>
         ) : (
           <div className="quiz-list">
             {results.map((result) => (
@@ -53,6 +60,7 @@ export function ProfileScreen() {
             ))}
           </div>
         )}
+        <Pager page={page} pages={pages} onPage={setPage} />
       </main>
     </>
   );

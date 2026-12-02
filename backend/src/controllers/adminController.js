@@ -3,6 +3,9 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import User, { toPublicUser } from "../models/User.js";
 import Result from "../models/Result.js";
+import Quiz from "../models/Quiz.js";
+import Category, { sortCategories } from "../models/Category.js";
+import { escapeRegex, pageMeta, readPage } from "../utils/page.js";
 
 const usernameCollation = { locale: "en", strength: 2 };
 
@@ -30,10 +33,75 @@ async function findUser(id) {
   return User.findById(id);
 }
 
-export const listUsers = async (_req, res) => {
+export const listUsers = async (req, res) => {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
-    return res.json({ users: users.map(toPublicUser) });
+    const { page, limit, skip } = readPage(req);
+    const keyword = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const filter = {};
+    if (keyword) {
+      const pattern = new RegExp(escapeRegex(keyword), "i");
+      filter.$or = [{ username: pattern }, { email: pattern }];
+    }
+    const [users, total] = await Promise.all([
+      User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+      User.countDocuments(filter),
+    ]);
+    return res.json({ users: users.map(toPublicUser), ...pageMeta(total, page, limit) });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ message: "Something went wrong." });
+  }
+};
+
+function dayKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export const adminStats = async (_req, res) => {
+  try {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
+    const [users, activeUsers, quizzes, attempts, grouped, recent, score] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ active: { $ne: false } }),
+      Quiz.countDocuments(),
+      Result.countDocuments(),
+      Quiz.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }]),
+      Result.find({ createdAt: { $gte: start } }).select("createdAt"),
+      Result.aggregate([{ $group: { _id: null, score: { $sum: "$score" }, total: { $sum: "$total" } } }]),
+    ]);
+    const counts = new Map(grouped.map((row) => [String(row._id), row.count]));
+    const categories = sortCategories(await Category.find());
+    const byDay = new Map();
+    for (const result of recent) {
+      const key = dayKey(result.createdAt);
+      byDay.set(key, (byDay.get(key) ?? 0) + 1);
+    }
+    const attemptsByDay = [];
+    for (let offset = 0; offset < 7; offset += 1) {
+      const day = new Date(start);
+      day.setDate(start.getDate() + offset);
+      const key = dayKey(day);
+      attemptsByDay.push({ date: key, count: byDay.get(key) ?? 0 });
+    }
+    const totals = score[0];
+    const averageScore = totals && totals.total ? Math.round((totals.score / totals.total) * 100) : 0;
+    return res.json({
+      users,
+      activeUsers,
+      quizzes,
+      attempts,
+      averageScore,
+      quizzesByCategory: categories.map((category) => ({
+        name: category.name,
+        count: counts.get(category._id.toString()) ?? 0,
+      })),
+      attemptsByDay,
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Something went wrong." });

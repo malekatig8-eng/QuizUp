@@ -4,9 +4,10 @@ export function newQuestion() {
   return { id: crypto.randomUUID(), text: "", options: ["", "", "", ""], correct: null };
 }
 
-export function validateQuiz(title, questions) {
+export function validateQuiz(title, questions, description = "") {
   const errors = {};
   if (!title.trim()) errors.title = "Please enter a quiz title.";
+  if (description.trim().length > 200) errors.description = "Description must be 200 characters or fewer.";
   if (questions.length === 0) errors.questions = "Add at least one question.";
   questions.forEach((q) => {
     if (!q.text.trim()) errors[q.id] = "Please enter your question.";

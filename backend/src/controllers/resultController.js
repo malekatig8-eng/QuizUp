@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import Quiz, { toPublicQuiz } from "../models/Quiz.js";
 import Result, { toPublicResult } from "../models/Result.js";
+import { escapeRegex, pageMeta, readPage } from "../utils/page.js";
 
 const resultSchema = z.object({
   quizId: z.string().trim().min(1, "Quiz not found."),
@@ -22,8 +23,15 @@ async function findOwnedResult(id, userId) {
 
 export const listResults = async (req, res) => {
   try {
-    const results = await Result.find({ user: req.user.id }).sort({ createdAt: -1 });
-    return res.json({ results: results.map((result) => toPublicResult(result)) });
+    const { page, limit, skip } = readPage(req);
+    const keyword = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const filter = { user: req.user.id };
+    if (keyword) filter.title = new RegExp(escapeRegex(keyword), "i");
+    const [results, total] = await Promise.all([
+      Result.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+      Result.countDocuments(filter),
+    ]);
+    return res.json({ results: results.map((result) => toPublicResult(result)), ...pageMeta(total, page, limit) });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Something went wrong." });
@@ -73,6 +81,7 @@ export const createResult = async (req, res) => {
       user: req.user.id,
       quiz: quiz._id,
       title: published.title,
+      description: published.description,
       category: published.category,
       score: questions.filter((question) => question.picked === question.correct).length,
       total: questions.length,

@@ -7,6 +7,7 @@ import { useQuiz } from "../../lib/saved-quizzes";
 import { quizTypesPath } from "../../lib/quiz";
 import { getToken } from "../../lib/auth";
 import { saveResult } from "../../lib/results";
+import { AnswerOptions } from "./answer-options";
 
 export function PlayQuizScreen({ category, quizId }) {
   const { quiz: loaded, ready, error } = useQuiz(quizId);
@@ -37,7 +38,7 @@ export function PlayQuizScreen({ category, quizId }) {
   const score = quiz.questions.filter((item) => answers[item.id] === item.correct).length;
 
   function choose(optionIndex) {
-    if (!question) return;
+    if (!question || answers[question.id] !== undefined) return;
     setAnswers((old) => ({ ...old, [question.id]: optionIndex }));
   }
 
@@ -70,17 +71,14 @@ export function PlayQuizScreen({ category, quizId }) {
             <h2>You scored {score} / {total}</h2>
             <p>{quiz.title}</p>
             {saveNote && <p className="save-note">{saveNote}</p>}
+            {quiz.description ? <p className="quiz-blurb">{quiz.description}</p> : null}
             <div className="play-review">
-              {quiz.questions.map((item, itemIndex) => {
-                const picked = answers[item.id];
-                const correct = item.correct !== null && picked === item.correct;
-                const pickedText = picked === undefined ? "No answer" : item.options[picked] ?? "No answer";
-                return (
-                  <p key={item.id} className={correct ? "play-right" : "play-wrong"}>
-                    {itemIndex + 1}. {item.text} — {correct ? "Correct" : `Your answer: ${pickedText}`}
-                  </p>
-                );
-              })}
+              {quiz.questions.map((item, itemIndex) => (
+                <article key={item.id} className="review-card">
+                  <h3>{itemIndex + 1}. {item.text}</h3>
+                  <AnswerOptions options={item.options} correct={item.correct} picked={answers[item.id]} />
+                </article>
+              ))}
             </div>
             <Button variant="quiz" onClick={() => { setFinished(false); setIndex(0); setAnswers({}); setSaveNote(""); }}>Try again</Button>
           </section>
@@ -88,17 +86,12 @@ export function PlayQuizScreen({ category, quizId }) {
           <>
             <div className="page-heading">
               <h1>{quiz.title}</h1>
+              {quiz.description ? <p className="quiz-blurb">{quiz.description}</p> : null}
               <p>Question {index + 1} of {total}</p>
             </div>
+            <div className="progress-track" aria-hidden="true"><span style={{ width: `${((index + 1) / total) * 100}%` }} /></div>
             <h2 className="play-question">{question.text}</h2>
-            <div className="play-options">
-              {question.options.map((option, optionIndex) => (
-                <button key={optionIndex} type="button" className={answers[question.id] === optionIndex ? "play-option selected" : "play-option"} onClick={() => choose(optionIndex)}>
-                  <span className="play-letter">{String.fromCharCode(65 + optionIndex)}</span>
-                  {option}
-                </button>
-              ))}
-            </div>
+            <AnswerOptions options={question.options} correct={question.correct} picked={answers[question.id]} onChoose={choose} />
             <div className="play-nav">
               {index > 0 && <Button variant="quizOutline" onClick={() => setIndex(index - 1)}><ArrowLeft />Previous</Button>}
               {index < total - 1 ? (

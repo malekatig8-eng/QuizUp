@@ -7,8 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { getUserId } from "../../lib/auth";
 import { deleteQuizType, renameQuizType, useQuizTypes } from "../../lib/quiz-types";
 import { quizTypesPath } from "../../lib/quiz";
+import { useSearchPage } from "../../lib/search-page";
 import { deleteQuiz, useSavedQuizzes } from "../../lib/saved-quizzes";
 import { Header } from "./header";
+import { Pager } from "./pager";
 
 const icons = {
   Programming: CodeXml,
@@ -25,14 +27,17 @@ const descriptions = {
 };
 
 export function CategoryScreen() {
-  const { types, error } = useQuizTypes();
   const [userId, setUserId] = useState(null);
   const [query, setQuery] = useState("");
-  const { quizzes } = useSavedQuizzes("");
+  const [quizPage, setQuizPage] = useState(1);
+  const { search, page, setPage } = useSearchPage(query);
+  const { types, error, pages } = useQuizTypes({ search, page });
+  const { quizzes, pages: quizPages } = useSavedQuizzes("", search, quizPage, Boolean(search));
   const [renaming, setRenaming] = useState(null);
   const [renameName, setRenameName] = useState("");
   const [renameError, setRenameError] = useState("");
   useEffect(() => setUserId(getUserId()), []);
+  useEffect(() => setQuizPage(1), [search]);
 
   function openRename(type) {
     setRenaming(type);
@@ -86,11 +91,17 @@ export function CategoryScreen() {
         ) : (
           <CategoryResults
             types={types}
-            quizzes={quizzes}
-            query={query}
+            quizzes={search ? quizzes : []}
+            query={search}
             userId={userId}
             onRename={openRename}
             onRemoveType={remove}
+            typePage={page}
+            typePages={pages}
+            onTypePage={setPage}
+            quizPage={quizPage}
+            quizPages={quizPages}
+            onQuizPage={setQuizPage}
           />
         )}
         <p className="category-footer"><Sparkles size={15} />A little curiosity. A lot of possibilities.</p>
@@ -113,10 +124,9 @@ export function CategoryScreen() {
   );
 }
 
-function CategoryResults({ types, quizzes, query, userId, onRename, onRemoveType }) {
-  const term = query.trim().toLowerCase();
-  const visibleTypes = term ? types.filter((type) => type.name.toLowerCase().includes(term)) : types;
-  const visibleQuizzes = term ? quizzes.filter((quiz) => quizMatches(quiz, term)) : [];
+function CategoryResults({ types, quizzes, query, userId, onRename, onRemoveType, typePage, typePages, onTypePage, quizPage, quizPages, onQuizPage }) {
+  const visibleTypes = types;
+  const visibleQuizzes = quizzes;
 
   async function removeQuiz(id, title) {
     if (!window.confirm(`Delete "${title}"?`)) return;
@@ -128,7 +138,7 @@ function CategoryResults({ types, quizzes, query, userId, onRename, onRemoveType
     }
   }
 
-  if (term && visibleTypes.length === 0 && visibleQuizzes.length === 0) {
+  if (query && visibleTypes.length === 0 && visibleQuizzes.length === 0) {
     return <p className="quiz-empty">No types or quizzes match that search.</p>;
   }
 
@@ -163,6 +173,7 @@ function CategoryResults({ types, quizzes, query, userId, onRename, onRemoveType
           })}
         </div>
       )}
+      <Pager page={typePage} pages={typePages} onPage={onTypePage} />
       {visibleQuizzes.length > 0 && (
         <div className="search-results">
           <h2 className="search-label">Quizzes</h2>
@@ -171,6 +182,7 @@ function CategoryResults({ types, quizzes, query, userId, onRename, onRemoveType
               <article key={quiz.id} className="quiz-card">
                 <Link to={quizTypesPath(quiz.category, quiz.id)} className="quiz-card-link">
                   <h2>{quiz.title}</h2>
+                  {quiz.description ? <p className="quiz-blurb">{quiz.description}</p> : null}
                   <p>{quiz.category}</p>
                 </Link>
                 {quiz.authorId === userId && <Button variant="ghost" size="icon" className="quiz-delete" aria-label={`Delete ${quiz.title}`} onClick={() => removeQuiz(quiz.id, quiz.title)}><Trash2 /></Button>}
@@ -178,14 +190,9 @@ function CategoryResults({ types, quizzes, query, userId, onRename, onRemoveType
               </article>
             ))}
           </div>
+          <Pager page={quizPage} pages={quizPages} onPage={onQuizPage} />
         </div>
       )}
     </>
   );
-}
-
-function quizMatches(quiz, term) {
-  if (quiz.title.toLowerCase().includes(term)) return true;
-  if (quiz.category.toLowerCase().includes(term)) return true;
-  return quiz.questions.some((question) => question.text.toLowerCase().includes(term));
 }

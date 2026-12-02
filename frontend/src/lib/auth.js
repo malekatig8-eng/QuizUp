@@ -1,5 +1,8 @@
+import { useEffect, useState } from "react";
+
 const TOKEN_KEY = "quizup_token";
 const USER_KEY = "quizup_user_id";
+const ROLE_KEY = "quizup_role";
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -11,6 +14,48 @@ export function setToken(token) {
 
 export function setUserId(id) {
   localStorage.setItem(USER_KEY, id);
+}
+
+function storedRole() {
+  const role = localStorage.getItem(ROLE_KEY);
+  return role === "admin" || role === "player" ? role : "";
+}
+
+export function rememberRole(role) {
+  if (role === "admin" || role === "player") localStorage.setItem(ROLE_KEY, role);
+}
+
+export function useAccount() {
+  const [account, setAccount] = useState(() => {
+    const role = getToken() ? storedRole() : "";
+    return role ? { role } : null;
+  });
+  const [ready, setReady] = useState(() => !getToken() || Boolean(storedRole()));
+  useEffect(() => {
+    if (!getToken()) {
+      setAccount(null);
+      setReady(true);
+      return undefined;
+    }
+    let cancelled = false;
+    apiFetch("/api/auth/me", { auth: true })
+      .then((data) => {
+        if (!cancelled) {
+          setAccount(data?.user ?? null);
+          rememberRole(data?.user?.role);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAccount(null);
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { account, ready };
 }
 
 export function getUserId() {

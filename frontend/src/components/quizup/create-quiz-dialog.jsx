@@ -11,8 +11,9 @@ import { addQuizType, useQuizTypes } from "../../lib/quiz-types";
 const newTypeValue = "__new__";
 
 export function CreateQuizDialog({ open, onOpenChange, defaultCategory, quiz = null }) {
-  const { types: quizTypes } = useQuizTypes();
+  const { types: quizTypes } = useQuizTypes({ all: true });
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [category, setCategory] = useState(defaultCategory);
   const [addingType, setAddingType] = useState(false);
   const [newTypeName, setNewTypeName] = useState("");
@@ -26,6 +27,7 @@ export function CreateQuizDialog({ open, onOpenChange, defaultCategory, quiz = n
     setErrors({});
     if (quiz) {
       setTitle(quiz.title);
+      setDescription(quiz.description || "");
       setCategory(quiz.category);
       setQuestions(quiz.questions.map((question) => ({
         id: question.id,
@@ -36,6 +38,7 @@ export function CreateQuizDialog({ open, onOpenChange, defaultCategory, quiz = n
       return;
     }
     setTitle("");
+    setDescription("");
     setCategory(defaultCategory);
     setQuestions([newQuestion()]);
   }, [open, defaultCategory, quiz]);
@@ -63,7 +66,7 @@ export function CreateQuizDialog({ open, onOpenChange, defaultCategory, quiz = n
   }
 
   async function publish() {
-    const validation = validateQuiz(title, questions);
+    const validation = validateQuiz(title, questions, description);
     let chosen = category;
     if (addingType) {
       try {
@@ -82,8 +85,8 @@ export function CreateQuizDialog({ open, onOpenChange, defaultCategory, quiz = n
       return;
     }
     const request = quiz
-      ? updateQuiz(quiz.id, { title, category: chosen, questions })
-      : addQuiz({ title, category: chosen, questions });
+      ? updateQuiz(quiz.id, { title, description, category: chosen, questions })
+      : addQuiz({ title, description, category: chosen, questions });
     request
       .then(() => {
         toast.success(quiz ? "Quiz updated." : "Your quiz is published!");
@@ -119,6 +122,11 @@ export function CreateQuizDialog({ open, onOpenChange, defaultCategory, quiz = n
             </div>
             {addingType && <div className="type-add"><input className="quiz-input" aria-label="New type name" placeholder="e.g. History" value={newTypeName} onChange={(event) => { setNewTypeName(event.target.value); setErrors((old) => ({ ...old, category: "" })); }} /><Button type="button" variant="quizOutline" onClick={confirmNewType}>Add type</Button></div>}
             {errors.category && <p role="alert" className="validation-error">{errors.category}</p>}
+          </div>
+          <div className="description-field">
+            <label className="field-label" htmlFor="quiz-description">Description</label>
+            <textarea id="quiz-description" className="quiz-input quiz-textarea" placeholder="What is this quiz about?" value={description} aria-invalid={Boolean(errors.description)} onChange={(event) => { setDescription(event.target.value); setErrors((old) => ({ ...old, description: "" })); }} />
+            {errors.description && <p role="alert" className="validation-error">{errors.description}</p>}
           </div>
         </div>
         <div className="questions-header">

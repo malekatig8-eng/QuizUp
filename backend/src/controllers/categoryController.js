@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import Category, { findCategoryByName, sortCategories, toPublicCategory } from "../models/Category.js";
 import Quiz from "../models/Quiz.js";
+import { escapeRegex, pageMeta, readPage } from "../utils/page.js";
 
 const nameSchema = z.object({
   name: z
@@ -25,10 +26,14 @@ async function findCategory(id) {
   return Category.findById(id);
 }
 
-export const listCategories = async (_req, res) => {
+export const listCategories = async (req, res) => {
   try {
-    const categories = sortCategories(await Category.find());
-    return res.json({ categories: categories.map(toPublicCategory) });
+    const { page, limit } = readPage(req);
+    const keyword = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const filter = keyword ? { name: new RegExp(escapeRegex(keyword), "i") } : {};
+    const categories = sortCategories(await Category.find(filter));
+    const slice = categories.slice((page - 1) * limit, page * limit);
+    return res.json({ categories: slice.map(toPublicCategory), ...pageMeta(categories.length, page, limit) });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Something went wrong." });

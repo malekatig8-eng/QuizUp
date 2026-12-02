@@ -4,21 +4,29 @@ import { QUIZ_CHANGE_EVENT } from "./saved-quizzes";
 
 export const TYPE_CHANGE_EVENT = "quizup-types-changed";
 
-export function useQuizTypes() {
+export function useQuizTypes({ search = "", page = 1, all = false } = {}) {
   const [types, setTypes] = useState([]);
   const [error, setError] = useState("");
+  const [ready, setReady] = useState(false);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
-      listQuizTypes()
+      const load = all ? listAllQuizTypes() : listQuizTypes({ search, page });
+      load
         .then((next) => {
           if (cancelled) return;
-          setTypes(next);
+          setTypes(next.types);
+          setPages(next.pages);
+          setTotal(next.total);
           setError("");
+          setReady(true);
         })
         .catch((caught) => {
           if (cancelled) return;
           setError(caught instanceof Error ? caught.message : "Something went wrong.");
+          setReady(true);
         });
     };
     refresh();
@@ -29,8 +37,8 @@ export function useQuizTypes() {
       window.removeEventListener(TYPE_CHANGE_EVENT, refresh);
       window.removeEventListener(QUIZ_CHANGE_EVENT, refresh);
     };
-  }, []);
-  return { types, error };
+  }, [search, page, all]);
+  return { types, error, ready, pages, total };
 }
 
 export async function addQuizType(name) {
@@ -55,10 +63,27 @@ export async function deleteQuizType(id) {
   window.dispatchEvent(new Event(TYPE_CHANGE_EVENT));
 }
 
-async function listQuizTypes() {
-  const data = await apiFetch("/api/categories");
-  if (!data || typeof data !== "object" || !Array.isArray(data.categories)) return [];
-  return data.categories.filter(isQuizType);
+async function listQuizTypes({ search = "", page = 1 } = {}) {
+  const query = new URLSearchParams();
+  if (search) query.set("q", search);
+  query.set("page", String(page));
+  const data = await apiFetch(`/api/categories?${query}`);
+  return {
+    types: data && typeof data === "object" && Array.isArray(data.categories) ? data.categories.filter(isQuizType) : [],
+    page: Number(data?.page) || 1,
+    pages: Number(data?.pages) || 1,
+    total: Number(data?.total) || 0,
+  };
+}
+
+async function listAllQuizTypes() {
+  const first = await listQuizTypes({ page: 1 });
+  const types = [...first.types];
+  for (let page = 2; page <= first.pages; page += 1) {
+    const next = await listQuizTypes({ page });
+    types.push(...next.types);
+  }
+  return { types, page: 1, pages: 1, total: types.length };
 }
 
 function categoryFrom(data) {

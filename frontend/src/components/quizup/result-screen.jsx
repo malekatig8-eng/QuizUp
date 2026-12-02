@@ -4,6 +4,7 @@ import { Button } from "../ui/button";
 import { Header } from "./header";
 import { useResult } from "../../lib/results";
 import { quizTypesPath } from "../../lib/quiz";
+import { AnswerOptions } from "./answer-options";
 
 export function ResultScreen({ resultId }) {
   const { result, ready, error } = useResult(resultId);
@@ -33,16 +34,14 @@ export function ResultScreen({ resultId }) {
           <div className="success-icon"><Check size={36} /></div>
           <h2>You scored {result.score} / {result.total}</h2>
           <p>{result.title}</p>
+          {result.description ? <p className="quiz-blurb">{result.description}</p> : null}
           <div className="play-review">
-            {result.questions.map((item, itemIndex) => {
-              const correct = item.picked === item.correct;
-              const pickedText = item.options[item.picked] ?? "No answer";
-              return (
-                <p key={item.id} className={correct ? "play-right" : "play-wrong"}>
-                  {itemIndex + 1}. {item.text} — {correct ? "Correct" : `Your answer: ${pickedText}`}
-                </p>
-              );
-            })}
+            {result.questions.map((item, itemIndex) => (
+              <article key={item.id} className="review-card">
+                <h3>{itemIndex + 1}. {item.text}</h3>
+                <AnswerOptions options={item.options} correct={item.correct} picked={item.picked} />
+              </article>
+            ))}
           </div>
           <Button asChild variant="quiz"><Link to={quizTypesPath(result.category, result.quizId)}>Play again</Link></Button>
         </section>

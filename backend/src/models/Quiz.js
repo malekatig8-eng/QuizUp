@@ -12,6 +12,7 @@ const questionSchema = new mongoose.Schema(
 const quizSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
+    description: { type: String, trim: true, default: "", maxlength: 200 },
     category: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true },
     questions: { type: [questionSchema], required: true },
     author: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
@@ -28,6 +29,7 @@ export function toPublicQuiz(quiz) {
   return {
     id: plain._id.toString(),
     title: plain.title,
+    description: typeof plain.description === "string" ? plain.description : "",
     category: categoryName(plain.category),
     questions: plain.questions.map((question) => ({
       id: question._id.toString(),

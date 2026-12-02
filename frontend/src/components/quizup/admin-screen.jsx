@@ -7,13 +7,39 @@ import { CreateQuizDialog } from "./create-quiz-dialog";
 import { apiFetch, getUserId } from "../../lib/auth";
 import { QUIZ_CHANGE_EVENT } from "../../lib/saved-quizzes";
 import { TYPE_CHANGE_EVENT } from "../../lib/quiz-types";
+import { useSearchPage } from "../../lib/search-page";
+import { Pager } from "./pager";
 
-export function AdminScreen() {
+function adminQuery(path, search, page) {
+  const query = new URLSearchParams();
+  if (search) query.set("q", search);
+  query.set("page", String(page));
+  return `${path}?${query}`;
+}
+
+const sectionTitles = {
+  stats: ["Dashboard", "An overview of accounts, quizzes, and plays"],
+  users: ["Users", "Add, disable, or delete an account"],
+  quizzes: ["Quiz", "Edit or remove quizzes"],
+  categories: ["Categories", "Rename or delete a type"],
+};
+
+export function AdminScreen({ section = "stats" }) {
   const me = getUserId();
   const [users, setUsers] = useState([]);
   const [quizzes, setQuizzes] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [userPages, setUserPages] = useState(1);
+  const [quizPages, setQuizPages] = useState(1);
+  const [categoryPages, setCategoryPages] = useState(1);
+  const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
+  const [userQuery, setUserQuery] = useState("");
+  const [quizQuery, setQuizQuery] = useState("");
+  const [categoryQuery, setCategoryQuery] = useState("");
+  const userSearch = useSearchPage(userQuery);
+  const quizSearch = useSearchPage(quizQuery);
+  const categorySearch = useSearchPage(categoryQuery);
   const [draft, setDraft] = useState({ username: "", email: "", password: "", role: "player" });
   const [typeName, setTypeName] = useState("");
   const [editingQuiz, setEditingQuiz] = useState(null);
@@ -26,15 +52,20 @@ export function AdminScreen() {
     let cancelled = false;
     const refresh = () => {
       Promise.all([
-        apiFetch("/api/admin/users", { auth: true }),
-        apiFetch("/api/admin/quizzes", { auth: true }),
-        apiFetch("/api/admin/categories", { auth: true }),
+        apiFetch(adminQuery("/api/admin/users", userSearch.search, userSearch.page), { auth: true }),
+        apiFetch(adminQuery("/api/admin/quizzes", quizSearch.search, quizSearch.page), { auth: true }),
+        apiFetch(adminQuery("/api/admin/categories", categorySearch.search, categorySearch.page), { auth: true }),
+        apiFetch("/api/admin/stats", { auth: true }),
       ])
-        .then(([userData, quizData, categoryData]) => {
+        .then(([userData, quizData, categoryData, statsData]) => {
           if (cancelled) return;
           setUsers(Array.isArray(userData?.users) ? userData.users : []);
           setQuizzes(Array.isArray(quizData?.quizzes) ? quizData.quizzes : []);
           setCategories(Array.isArray(categoryData?.categories) ? categoryData.categories : []);
+          setUserPages(Number(userData?.pages) || 1);
+          setQuizPages(Number(quizData?.pages) || 1);
+          setCategoryPages(Number(categoryData?.pages) || 1);
+          setStats(statsData && typeof statsData === "object" ? statsData : null);
           setError("");
         })
         .catch((caught) => {
@@ -50,7 +81,7 @@ export function AdminScreen() {
       window.removeEventListener(QUIZ_CHANGE_EVENT, refresh);
       window.removeEventListener(TYPE_CHANGE_EVENT, refresh);
     };
-  }, []);
+  }, [userSearch.search, userSearch.page, quizSearch.search, quizSearch.page, categorySearch.search, categorySearch.page]);
 
   async function addUser(event) {
     event.preventDefault();
@@ -138,13 +169,17 @@ export function AdminScreen() {
       <Header />
       <main className="page-main screen-enter">
         <div className="page-heading">
-          <h1>Admin</h1>
-          <p>Add, change, or remove users, quizzes, and types</p>
+          <h1>{sectionTitles[section][0]}</h1>
+          <p>{sectionTitles[section][1]}</p>
         </div>
         {error ? <p className="quiz-empty">{error}</p> : null}
+        {section === "stats" && stats && <AdminStats stats={stats} />}
 
-        <section className="admin-block">
+        {section === "users" && <section className="admin-block">
           <h2>Users</h2>
+          <form className="search-bar admin-search" onSubmit={(event) => event.preventDefault()}>
+            <input className="quiz-input" aria-label="Search users" placeholder="Search by username or email" value={userQuery} onChange={(event) => setUserQuery(event.target.value)} />
+          </form>
           <form className="admin-toolbar" onSubmit={addUser}>
             <input className="quiz-input" aria-label="Username" placeholder="Username" value={draft.username} onChange={(event) => setDraft({ ...draft, username: event.target.value })} />
             <input className="quiz-input" aria-label="Email" placeholder="Email" type="email" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} />
@@ -180,10 +215,14 @@ export function AdminScreen() {
               </tbody>
             </table>
           </div>
-        </section>
+          <Pager page={userSearch.page} pages={userPages} onPage={userSearch.setPage} />
+        </section>}
 
-        <section className="admin-block">
-          <h2>Quizzes</h2>
+        {section === "quizzes" && <section className="admin-block">
+          <h2>Quiz</h2>
+          <form className="search-bar admin-search" onSubmit={(event) => event.preventDefault()}>
+            <input className="quiz-input" aria-label="Search quizzes" placeholder="Search by title, description, or a question" value={quizQuery} onChange={(event) => setQuizQuery(event.target.value)} />
+          </form>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -207,10 +246,14 @@ export function AdminScreen() {
               </tbody>
             </table>
           </div>
-        </section>
+          <Pager page={quizSearch.page} pages={quizPages} onPage={quizSearch.setPage} />
+        </section>}
 
-        <section className="admin-block">
+        {section === "categories" && <section className="admin-block">
           <h2>Categories</h2>
+          <form className="search-bar admin-search" onSubmit={(event) => event.preventDefault()}>
+            <input className="quiz-input" aria-label="Search types" placeholder="Search a type" value={categoryQuery} onChange={(event) => setCategoryQuery(event.target.value)} />
+          </form>
           <form className="admin-toolbar" onSubmit={addCategory}>
             <input className="quiz-input" aria-label="Type name" placeholder="Type name" value={typeName} onChange={(event) => setTypeName(event.target.value)} />
             <Button type="submit" variant="quiz">Add</Button>
@@ -236,7 +279,8 @@ export function AdminScreen() {
               </tbody>
             </table>
           </div>
-        </section>
+          <Pager page={categorySearch.page} pages={categoryPages} onPage={categorySearch.setPage} />
+        </section>}
       </main>
       <CreateQuizDialog
         open={editOpen}
@@ -258,6 +302,44 @@ export function AdminScreen() {
           </form>
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+function AdminStats({ stats }) {
+  const categoryMax = Math.max(1, ...(stats.quizzesByCategory ?? []).map((item) => item.count));
+  const dayMax = Math.max(1, ...(stats.attemptsByDay ?? []).map((item) => item.count));
+  return (
+    <>
+      <div className="stat-grid">
+        <article className="stat-card"><span>Users</span><strong>{stats.users ?? 0}</strong></article>
+        <article className="stat-card"><span>Active users</span><strong>{stats.activeUsers ?? 0}</strong></article>
+        <article className="stat-card"><span>Quizzes</span><strong>{stats.quizzes ?? 0}</strong></article>
+        <article className="stat-card"><span>Average score</span><strong>{stats.averageScore ?? 0}%</strong></article>
+      </div>
+      <div className="chart-grid">
+        <section className="chart-card">
+          <h2>Quizzes by type</h2>
+          {(stats.quizzesByCategory ?? []).map((item) => (
+            <div className="chart-row" key={item.name}>
+              <span>{item.name}</span>
+              <span className="chart-bar"><span style={{ width: `${(item.count / categoryMax) * 100}%` }} /></span>
+              <span>{item.count}</span>
+            </div>
+          ))}
+        </section>
+        <section className="chart-card">
+          <h2>Attempts this week</h2>
+          <p className="chart-note">{stats.attempts ?? 0} saved in total</p>
+          {(stats.attemptsByDay ?? []).map((item) => (
+            <div className="chart-row" key={item.date}>
+              <span>{item.date.slice(5)}</span>
+              <span className="chart-bar"><span style={{ width: `${(item.count / dayMax) * 100}%` }} /></span>
+              <span>{item.count}</span>
+            </div>
+          ))}
+        </section>
+      </div>
     </>
   );
 }

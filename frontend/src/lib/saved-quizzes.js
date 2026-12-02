@@ -32,21 +32,30 @@ export async function deleteQuiz(id) {
   window.dispatchEvent(new Event(QUIZ_CHANGE_EVENT));
 }
 
-export function useSavedQuizzes(category, search = "") {
+export function useSavedQuizzes(category = "", search = "", page = 1, enabled = true) {
   const [quizzes, setQuizzes] = useState([]);
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(!enabled);
   const [error, setError] = useState("");
+  const [meta, setMeta] = useState({ page: 1, pages: 1, total: 0 });
   useEffect(() => {
+    if (!enabled) {
+      setQuizzes([]);
+      setMeta({ page: 1, pages: 1, total: 0 });
+      setError("");
+      setReady(true);
+      return undefined;
+    }
     let cancelled = false;
     const refresh = () => {
       const query = new URLSearchParams();
       if (category) query.set("category", category);
       if (search) query.set("q", search);
-      const suffix = query.toString();
-      apiFetch(suffix ? `/api/quizzes?${suffix}` : "/api/quizzes")
+      query.set("page", String(page));
+      apiFetch(`/api/quizzes?${query}`)
         .then((data) => {
           if (cancelled) return;
           setQuizzes(quizzesFrom(data));
+          setMeta(pageFrom(data));
           setError("");
           setReady(true);
         })
@@ -62,13 +71,14 @@ export function useSavedQuizzes(category, search = "") {
       cancelled = true;
       window.removeEventListener(QUIZ_CHANGE_EVENT, refresh);
     };
-  }, [category, search]);
-  return { quizzes, ready, error };
+  }, [category, search, page, enabled]);
+  return { quizzes, ready, error, ...meta };
 }
 
 function quizBody(quiz) {
   return {
     title: quiz.title,
+    description: quiz.description ?? "",
     category: quiz.category,
     questions: quiz.questions.map((question) => ({
       text: question.text,
@@ -106,14 +116,26 @@ export function useQuiz(id) {
   return { quiz, ready, error };
 }
 
+function pageFrom(data) {
+  return {
+    page: Number(data?.page) || 1,
+    pages: Number(data?.pages) || 1,
+    total: Number(data?.total) || 0,
+  };
+}
+
 function quizzesFrom(data) {
   if (!data || typeof data !== "object" || !Array.isArray(data.quizzes)) return [];
-  return data.quizzes.filter(isSavedQuiz);
+  return data.quizzes.filter(isSavedQuiz).map((quiz) => ({
+    ...quiz,
+    description: typeof quiz.description === "string" ? quiz.description : "",
+  }));
 }
 
 function quizFrom(data) {
   if (!data || typeof data !== "object" || !("quiz" in data)) return null;
-  return isSavedQuiz(data.quiz) ? data.quiz : null;
+  if (!isSavedQuiz(data.quiz)) return null;
+  return { ...data.quiz, description: typeof data.quiz.description === "string" ? data.quiz.description : "" };
 }
 
 function isSavedQuiz(value) {

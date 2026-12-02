@@ -8,16 +8,21 @@ export async function saveResult(body) {
   return saved;
 }
 
-export function useResults() {
+export function useResults(search = "", page = 1) {
   const [results, setResults] = useState([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
+  const [pages, setPages] = useState(1);
   useEffect(() => {
     let cancelled = false;
-    apiFetch("/api/results", { auth: true })
+    const query = new URLSearchParams();
+    if (search) query.set("q", search);
+    query.set("page", String(page));
+    apiFetch(`/api/results?${query}`, { auth: true })
       .then((data) => {
         if (cancelled) return;
         setResults(resultsFrom(data));
+        setPages(Number(data?.pages) || 1);
         setError("");
         setReady(true);
       })
@@ -29,8 +34,8 @@ export function useResults() {
     return () => {
       cancelled = true;
     };
-  }, []);
-  return { results, ready, error };
+  }, [search, page]);
+  return { results, ready, error, pages };
 }
 
 export function useResult(id) {

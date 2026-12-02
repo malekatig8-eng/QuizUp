@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { findCategoryByName } from "../models/Category.js";
 import Quiz, { toPublicQuiz } from "../models/Quiz.js";
+import Result from "../models/Result.js";
+import { escapeRegex, pageMeta, readPage } from "../utils/page.js";
 
 const questionSchema = z.object({
   text: z.string().trim().min(1, "Please enter your question."),
@@ -16,6 +18,7 @@ const questionSchema = z.object({
 
 const quizSchema = z.object({
   title: z.string().trim().min(1, "Please enter a quiz title.").max(80, "Quiz title must be 80 characters or fewer."),
+  description: z.string().trim().max(200, "Description must be 200 characters or fewer.").optional(),
   category: z.string().trim().min(1, "Please choose a type.").max(40, "Type name must be 40 characters or fewer."),
   questions: z.array(questionSchema).min(1, "Add at least one question."),
 });
@@ -29,26 +32,39 @@ async function findQuiz(id) {
   return Quiz.findById(id);
 }
 
-function escapeRegex(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function quizKeyword(keyword) {
+  const pattern = new RegExp(escapeRegex(keyword), "i");
+  return { $or: [{ title: pattern }, { description: pattern }, { "questions.text": pattern }] };
 }
 
 export const listQuizzes = async (req, res) => {
   try {
+    const { page, limit, skip } = readPage(req);
     const categoryName = typeof req.query.category === "string" ? req.query.category.trim() : "";
     const keyword = typeof req.query.q === "string" ? req.query.q.trim() : "";
     const filter = {};
     if (categoryName) {
       const category = await findCategoryByName(categoryName);
-      if (!category) return res.json({ quizzes: [] });
+      if (!category) return res.json({ quizzes: [], ...pageMeta(0, page, limit) });
       filter.category = category._id;
     }
-    if (keyword) {
-      const pattern = new RegExp(escapeRegex(keyword), "i");
-      filter.$or = [{ title: pattern }, { "questions.text": pattern }];
-    }
-    const quizzes = await Quiz.find(filter).sort({ createdAt: -1 }).populate("category");
-    return res.json({ quizzes: quizzes.map(toPublicQuiz) });
+    if (keyword) Object.assign(filter, quizKeyword(keyword));
+    const [quizzes, total] = await Promise.all([
+      Quiz.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate("category"),
+      Quiz.countDocuments(filter),
+    ]);
+    const ids = quizzes.map((quiz) => quiz._id);
+    const grouped = ids.length
+      ? await Result.aggregate([
+          { $match: { quiz: { $in: ids } } },
+          { $group: { _id: "$quiz", count: { $sum: 1 } } },
+        ])
+      : [];
+    const playsById = new Map(grouped.map((row) => [String(row._id), row.count]));
+    return res.json({
+      quizzes: quizzes.map((quiz) => ({ ...toPublicQuiz(quiz), plays: playsById.get(quiz._id.toString()) ?? 0 })),
+      ...pageMeta(total, page, limit),
+    });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Something went wrong." });
@@ -57,8 +73,14 @@ export const listQuizzes = async (req, res) => {
 
 export const listQuizzesForAdmin = async (req, res) => {
   try {
-    const quizzes = await Quiz.find().sort({ createdAt: -1 }).populate("category").populate("author", "username");
-    return res.json({ quizzes: quizzes.map(toPublicQuiz) });
+    const { page, limit, skip } = readPage(req);
+    const keyword = typeof req.query.q === "string" ? req.query.q.trim() : "";
+    const filter = keyword ? quizKeyword(keyword) : {};
+    const [quizzes, total] = await Promise.all([
+      Quiz.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate("category").populate("author", "username"),
+      Quiz.countDocuments(filter),
+    ]);
+    return res.json({ quizzes: quizzes.map(toPublicQuiz), ...pageMeta(total, page, limit) });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ message: "Something went wrong." });
@@ -91,6 +113,7 @@ export const createQuiz = async (req, res) => {
     }
     const quiz = await Quiz.create({
       title: parsed.data.title,
+      description: parsed.data.description ?? "",
       category: category._id,
       questions: parsed.data.questions,
       author: req.user.id,
@@ -121,6 +144,7 @@ export const updateQuiz = async (req, res) => {
       return res.status(400).json({ message: "Please choose a type." });
     }
     quiz.title = parsed.data.title;
+    quiz.description = parsed.data.description ?? "";
     quiz.category = category._id;
     quiz.questions = parsed.data.questions;
     await quiz.save();
