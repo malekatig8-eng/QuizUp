@@ -25,6 +25,12 @@ export function rememberRole(role) {
   if (role === "admin" || role === "player") localStorage.setItem(ROLE_KEY, role);
 }
 
+export function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  localStorage.removeItem(ROLE_KEY);
+}
+
 export function useAccount() {
   const [account, setAccount] = useState(() => {
     const role = getToken() ? storedRole() : "";

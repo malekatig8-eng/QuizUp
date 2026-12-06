@@ -12,6 +12,7 @@ import QuizzesPage from './pages/QuizzesPage';
 import GeneratePage from './pages/GeneratePage';
 import { Header } from './components/quizup/header';
 import { Toaster } from './components/ui/sonner';
+import { getToken } from './lib/auth';
 
 function Layout() {
   const [params] = useSearchParams();
@@ -25,6 +26,13 @@ function Layout() {
   );
 }
 
+function RouteProtegee() {
+  if (!getToken()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <Outlet />;
+}
+
 export default function App() {
   return (
     <>
@@ -33,18 +41,22 @@ export default function App() {
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route element={<Layout />}>
-          <Route path="/home" element={<DashboardPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/quizzes" element={<QuizzesPage />} />
           <Route path="/quiz-types" element={<QuizTypesPage />} />
-          <Route path="/generate" element={<GeneratePage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/admin" element={<AdminPage />} />
-          <Route path="/admin/users" element={<AdminPage />} />
-          <Route path="/admin/quizzes" element={<AdminPage />} />
-          <Route path="/admin/categories" element={<AdminPage />} />
+          <Route element={<RouteProtegee />}>
+            <Route path="/home" element={<DashboardPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/generate" element={<GeneratePage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/admin/users" element={<AdminPage />} />
+            <Route path="/admin/quizzes" element={<AdminPage />} />
+            <Route path="/admin/categories" element={<AdminPage />} />
+          </Route>
         </Route>
-        <Route path="/profile/:id" element={<ResultPage />} />
+        <Route element={<RouteProtegee />}>
+          <Route path="/profile/:id" element={<ResultPage />} />
+        </Route>
         <Route path="/create-quiz" element={<Navigate to="/quiz-types" replace />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

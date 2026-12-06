@@ -34,7 +34,6 @@ export default function AdminPage() {
     };
   }, []);
 
-  if (!getToken()) return <Navigate to="/login" replace />;
   if (!ready) return null;
   if (role !== "admin") return <Navigate to="/home" replace />;
   return <AdminScreen section={section} />;

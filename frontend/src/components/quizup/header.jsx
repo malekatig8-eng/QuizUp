@@ -2,7 +2,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { Brain, ChevronDown, House, Layers, LayoutGrid, LogOut, Plus, Sparkles, Tags, UserRound, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../ui/button";
-import { getToken, useAccount } from "../../lib/auth";
+import { clearSession, getToken, useAccount } from "../../lib/auth";
 import { CreateQuizDialog } from "./create-quiz-dialog";
 
 export function Header({ auth, defaultCategory = "Programming" }) {
@@ -131,7 +131,7 @@ export function Header({ auth, defaultCategory = "Programming" }) {
           <button type="button" className="avatar-caret" aria-label="Open account menu" onClick={() => setMenuOpen(!menuOpen)}><ChevronDown /></button>
           {menuOpen && <div className="avatar-menu">
             {role !== "admin" && <Button variant="ghost" className="w-full justify-start" onClick={() => { setMenuOpen(false); navigate("/profile"); }}><UserRound />Profile</Button>}
-            <Button variant="ghost" className="w-full justify-start" onClick={() => { setMenuOpen(false); navigate("/login"); }}><LogOut />Log out</Button>
+            <Button variant="ghost" className="w-full justify-start" onClick={() => { setMenuOpen(false); clearSession(); navigate("/login", { replace: true }); }}><LogOut />Log out</Button>
           </div>}
         </div>
       </> : <Link className="admin-pill" to="/login">Log in</Link>}
